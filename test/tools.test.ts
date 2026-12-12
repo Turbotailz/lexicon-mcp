@@ -65,12 +65,20 @@ describe("server metadata", { concurrency: false }, () => {
         "GhostCurator_SwitchMode",
         "GhostCurator_ToggleQuickTag",
         "GhostCurator_LoadSuggestion",
+        "MusicPlayer_PreviewSelected",
+        "MusicPlayer_StopPreview",
+        "MusicPlayer_ResetCueWithCueTemplate",
+        "DeckConnect_LoadDeck",
+        "DeckConnect_FindDeckTrack",
+        "release",
       ]) {
         assert.equal(control.description.includes(action), true, action);
       }
       const actionSchema = control.inputSchema.properties?.action as { type?: string; enum?: unknown };
+      const releaseSchema = control.inputSchema.properties?.release as { type?: string };
       assert.equal(actionSchema.type, "string");
       assert.equal(actionSchema.enum, undefined);
+      assert.equal(releaseSchema.type, "boolean");
     });
   });
 
@@ -200,10 +208,10 @@ const writeCalls: Array<{
   },
   {
     name: "lexicon_control",
-    arguments: { action: "GhostCurator_LoadSuggestion", parameters: { index: 0, deckNumber: 1 } },
+    arguments: { action: "MusicPlayer_Cue", release: true },
     method: "POST",
     path: "/v1/control",
-    body: { action: "GhostCurator_LoadSuggestion", parameters: { index: 0, deckNumber: 1 } },
+    body: { action: "MusicPlayer_Cue", release: true },
   },
 ];
 

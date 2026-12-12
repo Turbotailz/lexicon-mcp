@@ -5,7 +5,7 @@ TypeScript [MCP](https://modelcontextprotocol.io) server for the [Lexicon DJ](ht
 - API docs: [developers/api](https://www.lexicondj.com/docs/developers/api)
 - OpenAPI: [api-docs.yaml](https://www.lexicondj.com/developer/api-docs.yaml)
 
-Requires **Lexicon** running with **Settings → Local API** enabled (Settings → Integrations in v1.11 and older). Default `http://localhost:48624`.
+Requires **Node.js 18 or newer** and **Lexicon** running with **Settings → Local API** enabled (Settings → Integrations in v1.11 and older). Default `http://localhost:48624`.
 
 Lexicon **v1.12+** identifies each app and can require a token. Lexicon **v1.11 and older** do not. See [Authentication](#authentication).
 
@@ -270,6 +270,26 @@ Example with environment options in Cursor:
 | `GhostCurator_ToggleQuickTag` | `tagId` |
 | `GhostCurator_LoadSuggestion` | `index` (0-based) and `deckNumber` (1-based) |
 
+`release` (Lexicon 1.12.11) ends a press-and-hold action. `MusicPlayer_Cue` and `MusicPlayer_Hotcue` play from the cue while held, then return to it. Send the press, then the same action and parameters with `release: true` when the button is let go. Without a release the cue keeps playing until the same action is sent again. A release with nothing held does nothing.
+
+```json
+{ "action": "MusicPlayer_Cue", "release": true }
+```
+
+`MusicPlayer_PreviewSelected` plays the track selected in the track browser from the start (the Beatport table starts at the preview sample) for the Preview duration, and pauses the Lexicon player without loading the track. `MusicPlayer_StopPreview` stops that preview.
+
+`MusicPlayer_ResetCueWithCueTemplate` deletes the cue with the cue template's name and sets it again at the current position, in the same slot (or sets a new cue). `index` starts at 0. `MusicPlayer_ResetCueWithCueTemplate1` through `MusicPlayer_ResetCueWithCueTemplate16` are the shortcuts.
+
+Lexicon renamed `Direct2Cdj_*` to `DeckConnect_*`. Use the DeckConnect names:
+
+| Action | Parameters |
+|--------|------------|
+| `DeckConnect_LoadDeck` | `deckNumber` (1-based): a DeckConnect player, or a deck of the DJ app Ghost Curator follows. Nothing happens when the deck bar has no such deck |
+| `DeckConnect_LoadDeck1` … `DeckConnect_LoadDeck8` | shortcuts, no parameters |
+| `DeckConnect_LoadEmptyDeck` | none. Loads the Lexicon player track onto the first DeckConnect player that is not playing |
+| `DeckConnect_FindDeckTrack` | `deckNumber` (1-based). Shows that deck's track in the track browser and selects it. Nothing happens for an empty deck or a track that is not in the library |
+| `DeckConnect_FindDeckTrack1` … `DeckConnect_FindDeckTrack8` | shortcuts, no parameters |
+
 ### Escape hatch
 
 | Tool | Notes |
@@ -277,11 +297,38 @@ Example with environment options in Cursor:
 | `lexicon_request` | Full API — prefer this over deprecated `lexicon_raw_request` |
 | `lexicon_raw_request` | GET only (deprecated) |
 
+## Smoke test
+
+`npm run smoke` checks a running Lexicon and never sends POST, PATCH, or DELETE. It uses `LEXICON_TOKEN` when that is set, otherwise the token saved by `lexicon-mcp pair`.
+
+1. Start Lexicon and enable **Settings → Local API**.
+2. From this repo, install and build: `npm install` then `npm run build`.
+3. Point at your Lexicon if it is not on the default port: `export LEXICON_URL=http://127.0.0.1:48624`.
+4. Authenticate. Either `export LEXICON_TOKEN=` the token from Settings → Local API, or run `npx lexicon-mcp pair` (or `node dist/bin/cli.js pair`), approve the popup, and leave `LEXICON_TOKEN` unset so the saved file is used.
+5. Run `npm run smoke`.
+
+Each check prints `PASS` or `FAIL`. The last line is the count. The process exits 0 only when every check passed. A connection failure skips the remaining checks.
+
 ## Development
 
 ```bash
 npm install
 npm run build
 npm test
-npm link   # optional global bin
+npm run smoke   # read-only, needs Lexicon running
+npm link        # optional global bin
 ```
+
+Node.js 18 or newer (`engines`). GitHub Actions runs `npm test` on Node 18, 20, and 22.
+
+## Publishing
+
+Sam publishes. From a clean checkout of the release commit:
+
+```bash
+npm test
+npm pack --dry-run
+npm publish
+```
+
+`npm pack` ships `dist` (not the compiled tests), `README.md`, and `LICENSE`. `package.json` is included because npm always packs it. Confirm `npx lexicon-mcp --help` and `npx lexicon-mcp --version` from the tarball before `npm publish`. Do not publish from a dirty tree.

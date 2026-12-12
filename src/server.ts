@@ -574,13 +574,19 @@ Examples:
     {
       action: z
         .string()
-        .describe("Any Lexicon control action name, including future and GhostCurator_* actions"),
+        .describe("Any Lexicon control action name, including future actions. DeckConnect_* replaces Direct2Cdj_*."),
       parameters: z.record(z.unknown()).optional(),
+      release: z
+        .boolean()
+        .optional()
+        .describe(
+          "Lexicon 1.12.11: end a press-and-hold action such as MusicPlayer_Cue or MusicPlayer_Hotcue. Send the same action and parameters with release true when the button is let go.",
+        ),
     },
-    async ({ action, parameters }) => {
+    async ({ action, parameters, release }) => {
       try {
         assertWritesAllowed();
-        return textResult(await runControl(action, parameters));
+        return textResult(await runControl(action, parameters, release));
       } catch (err) {
         return errorResult(err);
       }

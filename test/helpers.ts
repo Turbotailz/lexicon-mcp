@@ -2,8 +2,10 @@ import { mkdtempSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createServer } from "../src/server.js";
 
@@ -139,6 +141,43 @@ export async function withMcp(fn: (client: Client) => Promise<void>): Promise<vo
   } finally {
     await client.close();
     await server.close();
+  }
+}
+
+/** Talk to the built CLI over stdio, the same way an MCP host starts it. */
+export async function withStdioServer(
+  env: Record<string, string | undefined>,
+  fn: (client: Client) => Promise<void>,
+): Promise<void> {
+  const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  const cli = join(repoRoot, "dist", "bin", "cli.js");
+  const childEnv: Record<string, string> = { ...getDefaultEnvironment() };
+  for (const [key, value] of Object.entries(env)) {
+    if (value === undefined) delete childEnv[key];
+    else childEnv[key] = value;
+  }
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [cli],
+    env: childEnv,
+    stderr: "pipe",
+  });
+  const stderr: Buffer[] = [];
+  transport.stderr?.on("data", (chunk: Buffer | string) => {
+    stderr.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  });
+  const client = new Client({ name: "lexicon-mcp-e2e", version: "0.0.0" });
+  try {
+    await client.connect(transport);
+    await fn(client);
+  } catch (err) {
+    const detail = Buffer.concat(stderr).toString("utf8").trim();
+    if (detail && err instanceof Error && !err.message.includes(detail)) {
+      err.message = `${err.message}\nstderr: ${detail}`;
+    }
+    throw err;
+  } finally {
+    await client.close();
   }
 }
 
